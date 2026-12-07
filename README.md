@@ -1,78 +1,105 @@
-# Clean Life — منصة المروجين الميدانيين
+[العربية](README.ar.md) | English
 
-| المكوّن | المسار | الوصف |
+# Clean Life — Field Promoter Operations Platform | منصة المروجين الميدانيين
+
+> **An offline-first field promoter platform combining a Flutter mobile app (`app/`), a role-based React/Vite admin portal (`admin/`), and a hardened PostgreSQL/Supabase backend (`supabase/`).**  
+> **Developed by Eskander AlObrat**
+
+[![Platform](https://img.shields.io/badge/Platform-Android%20%7C%20Web%20Admin%20%7C%20Supabase-blue.svg)](#)
+[![Mobile](https://img.shields.io/badge/Flutter-3.35%2B%20%7C%20Dart%203.9%2B-02569B.svg)](#)
+[![Admin](https://img.shields.io/badge/React%2019-Vite%206%20%7C%20Tailwind-61DAFB.svg)](#)
+[![Version](https://img.shields.io/badge/Version-1.0.0-purple.svg)](https://github.com/Alexander-AlObrat/clean-life-promoter/releases)
+[![License](https://img.shields.io/badge/License-All%20Rights%20Reserved-red.svg)](./LICENSE)
+
+---
+
+## 📥 Download Latest Releases
+
+Builds are automatically compiled and verified by **GitHub Actions** and published under **Releases** whenever a version tag (e.g., `v1.0.0`) is pushed:
+
+| Artifact | Download |
+|---|---|
+| **Promoter Android App (APK)** | [![Download Android](https://img.shields.io/badge/Download-Android%20(.apk)-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/Alexander-AlObrat/clean-life-promoter/releases/latest/download/clean-life-promoter-android.apk) |
+| **Admin Portal Static Bundle** | [![Download Admin Web](https://img.shields.io/badge/Download-Admin%20Portal%20(.zip)-0078D6?style=for-the-badge&logo=react)](https://github.com/Alexander-AlObrat/clean-life-promoter/releases/latest/download/clean-life-admin-dist.zip) |
+| **All Releases** | [View All Releases](https://github.com/Alexander-AlObrat/clean-life-promoter/releases) |
+
+---
+
+## 🔒 Copyright & Portfolio Notice
+
+**All Rights Reserved © 2026 Eskander AlObrat.**  
+This repository is made publicly visible strictly as a **portfolio and proof-of-work showcase**.  
+This is **NOT** open-source software. Copying, modifying, distributing, or using this source code (personally or commercially) without explicit prior written permission from the author is strictly prohibited. See [`LICENSE`](./LICENSE).
+
+---
+
+## 🧩 Platform Components
+
+| Component | Path | Description |
 |---|---|---|
-| تطبيق المروج (Android) | `app/` | Flutter، يعمل بدون إنترنت (drift + outbox)، كل الكتابات تمر عبر `sync_push` |
-| لوحة الإدارة | `admin/` | Vite + React، دخول للموظفين فقط وصلاحيات حسب الدور |
-| قاعدة البيانات | `supabase/FULL_DATABASE_SETUP.sql` | المخطط الكامل + RLS + RPC + المشغّلات + الرواتب + المهام المجدولة |
-| إدارة الحسابات | `supabase/functions/admin-users` | Edge Function لإنشاء الحسابات وتعيين كلمات المرور (مفتاح service_role يبقى على الخادم فقط) |
-| اختبارات SQL | `supabase/tests/test_setup.py` | 51 اختباراً على Postgres مضمّن |
+| **Promoter App (Android)** | `app/` | Offline-first Flutter app (`drift` local SQLite + outbox queue + `flutter_riverpod`), pushing all mutations through `sync_push` RPC |
+| **Admin Portal (Web)** | `admin/` | Vite + React 19 + Tailwind CSS dashboard with role-based permissions (`admin`, `hr`, `supervisor`, `accountant`, `warehouse`) |
+| **Database & Security** | `supabase/FULL_DATABASE_SETUP.sql` | Full PostgreSQL schema, Row-Level Security (RLS), server-side `sync_push` RPC, wallet triggers, payroll generation, and `pg_cron` jobs |
+| **Account Management** | `supabase/functions/admin-users` | Supabase Edge Function for account creation and password management (`service_role` key stays server-side only) |
+| **SQL Test Harness** | `supabase/tests/test_setup.py` | Embedded PostgreSQL integration test suite verifying migrations, idempotency, RLS isolation, payroll math, and cron rules |
 
-## خطوات التشغيل (بالترتيب)
+---
 
-### 1) قاعدة البيانات
-1. افتح Supabase ← SQL Editor، وشغّل الملف `supabase/FULL_DATABASE_SETUP.sql` كاملاً.
-   الملف آمن للتشغيل أكثر من مرة، ويحوّل بيانات النسخة الأولى (v1) تلقائياً.
-2. (اختياري) فعّل الإضافة `pg_cron` من Database ← Extensions ثم أعد تشغيل الملف، لتفعيل إغلاق الحضور المنسي وتذكير تقارير المبيعات.
+## 🔒 Server-Enforced Rules (`sync_push` & RLS)
 
-### 2) أول مدير
-1. Authentication ← Users ← **Add user**: أدخل البريد وكلمة المرور، وفعّل **Auto Confirm User**.
-2. شغّل في SQL Editor (بعد استبدال البريد):
-   ```sql
-   insert into profiles (full_name, role, email, auth_user_id)
-   select 'مدير النظام', 'admin', u.email, u.id from auth.users u
-   where u.email = 'admin@example.com'
-   on conflict (auth_user_id) do nothing;
+- **Geofenced Attendance:** Validates assigned supermarket, prevents concurrent open shifts, enforces geofence radius (flags offline entries for review), detects mock GPS / device clock skew, and computes lateness in `Asia/Aden` timezone.
+- **Sales Reporting:** Unit prices and totals are computed server-side from the product catalog; edits are locked after `report_edit_lock_hours`.
+- **Formal Purchase Orders:** Requires PO reference, contact details, at least one attachment, and server-enforced high priority.
+- **Advances & Payouts:** Checks promoter advance cap (`advance_max_pct` minus active advances and `max_advances_month`), and prevents withdrawal requests exceeding wallet balance minus pending payouts.
+- **Immutable Wallet Ledger:** Balances update solely through PostgreSQL triggers with full entries in `audit_log`.
+- **Payroll Engine:** `net = basic + commission + allowances - absences - lateness - advances_deducted`; safe to regenerate before approval while locking approved sheets.
+
+---
+
+## 🚀 Setup & Local Development
+
+### 1. Database & Edge Function
+1. Run `supabase/FULL_DATABASE_SETUP.sql` in the Supabase SQL Editor (idempotent; safely migrates v1 schemas).
+2. Optionally enable `pg_cron` and re-run the script for automated forgotten-shift closure and report reminders.
+3. Deploy the account management Edge Function:
+   ```bash
+   supabase login
+   supabase link --project-ref YOUR_PROJECT_REF
+   supabase functions deploy admin-users
    ```
 
-### 3) دالة إدارة الحسابات
-```bash
-supabase login
-supabase link --project-ref YOUR_PROJECT_REF
-supabase functions deploy admin-users
-```
-
-### 4) لوحة الإدارة
+### 2. Admin Portal (`admin/`)
+Create `admin/.env` from `admin/.env.example` with your `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`, then:
 ```bash
 cd admin
 npm install
-npm run build        # الناتج في admin/dist — يُرفع على أي استضافة ملفات ثابتة
-npm run dev          # للتجربة محلياً
+npm run dev      # Local development
+npm run build    # Production bundle in admin/dist
 ```
-لمشروع Supabase مختلف أنشئ `admin/.env` (انظر `admin/.env.example`).
 
-### 5) الحسابات
-- من صفحة **"المروجون والموظفون"** أنشئ المروجين (رقم الهاتف + كلمة مرور مؤقتة). يُطلب من المروج تغييرها عند أول دخول.
-- **مروجو النسخة الأولى** ليس لهم حساب دخول بعد (عليهم علامة "بلا كلمة مرور"): اضغط **"إنشاء دخول"** لكل واحد منهم.
-- لكل مروج: أسند السوبرماركتات (زر **"السوبرات"**)، وحدّد هيكل الراتب (زر **"الراتب"**)، والفترات، والمشرف.
-  المشرف يرى فقط المروجين الذين اختير هو مشرفاً لهم.
-
-### 6) تطبيق المروج
+### 3. Promoter App (`app/`)
 ```bash
 cd app
 flutter pub get
-flutter test
-flutter build apk --release --split-per-abi
-# لمشروع Supabase آخر:
-# flutter build apk --release --split-per-abi --dart-define=SUPABASE_URL=... --dart-define=SUPABASE_ANON_KEY=...
-```
-أو شغّل `build_release.ps1`. الحد الأدنى لإصدار Flutter هو 3.35 (Dart 3.9).
-
-## القواعد التي يفرضها الخادم (`sync_push`)
-- **الحضور:** يجب أن يكون السوبرماركت مُسنداً للمروج، وألا يكون له دوام مفتوح آخر، وأن يكون داخل النطاق الجغرافي (عند انقطاع الإنترنت يُقبل التسجيل لكن يُعلَّم للمراجعة). يُكتشف الموقع الوهمي وانحراف ساعة الجهاز، ويُحسب التأخير بتوقيت Asia/Aden.
-- **المبيعات:** الأسعار والإجمالي يحسبها الخادم من الكتالوج، والتعديل مسموح خلال `report_edit_lock_hours`.
-- **أمر الشراء الرسمي:** يتطلب PO وبيانات المسؤول ومرفقاً واحداً على الأقل، والأولوية "عالية" يفرضها الخادم.
-- **السلفة:** لا تتجاوز سقف المروج (أو `advance_max_pct` من الأساسي) مطروحاً منه السلف القائمة، وبحد أقصى `max_advances_month` شهرياً.
-- **السحب:** لا يتجاوز رصيد المحفظة مطروحاً منه طلبات السحب المعلقة.
-- **المحفظة:** تتغير عبر المشغّلات فقط: + عند دفع الراتب أو الإيداع، − عند تنفيذ السحب أو الحوالة الصادرة. كل تغيير يُسجَّل في `audit_log`.
-- **الراتب:** الصافي = الأساسي + العمولة + البدلات − الغياب − التأخير − السلف المصروفة. إعادة الإصدار آمنة، والكشوف المعتمدة لا تتغير.
-
-## اختبارات قاعدة البيانات
-```bash
-python -m venv .venv && .venv/Scripts/pip install pgserver "psycopg[binary]"
-.venv/Scripts/python -I supabase/tests/test_setup.py supabase/FULL_DATABASE_SETUP.sql
+flutter run --dart-define=SUPABASE_URL=https://YOUR_PROJECT_REF.supabase.co --dart-define=SUPABASE_ANON_KEY=YOUR_SUPABASE_ANON_KEY
+# Or using a gitignored env.local.json:
+flutter run --dart-define-from-file=env.local.json
 ```
 
-## ملاحظات
-- `supabase/legacy/` و`admin/legacy/` تحتوي النسخ القديمة للمرجع فقط، فلا تشغّلها.
-- الإشعارات تُحفظ في جدول `notifications` وتصل للتطبيق مع المزامنة. إرسال FCM الفعلي في `functions/notify` لم يُربط بعد (اختياري، T11).
+---
+
+## 🧪 Tests & CI/CD
+
+- **Flutter App:**
+  ```bash
+  cd app
+  flutter analyze
+  flutter test
+  ```
+- **Embedded Postgres SQL Suite:**
+  ```bash
+  python -m venv .venv && .venv/Scripts/pip install pgserver "psycopg[binary]"
+  .venv/Scripts/python -I supabase/tests/test_setup.py supabase/FULL_DATABASE_SETUP.sql
+  ```
+
+Every push to `main` automatically runs Flutter analysis/tests, builds the React Admin portal, and executes the embedded PostgreSQL test suite via GitHub Actions. Pushing any `v*` tag compiles and publishes release artifacts to GitHub Releases.
