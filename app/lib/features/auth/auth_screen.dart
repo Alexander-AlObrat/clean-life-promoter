@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:local_auth/local_auth.dart';
+import '../../core/auth/demo_seeder.dart';
 import '../../core/auth/session_manager.dart';
+import '../../core/config/app_config.dart';
 import '../../core/providers.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/widgets.dart';
@@ -109,6 +111,20 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     }
   }
 
+  Future<void> _enterDemo() async {
+    setState(() => _busy = true);
+    try {
+      await DemoSeeder.seedIfNeeded(ref.read(databaseProvider));
+      SessionManager.instance.unlock();
+      if (!mounted) return;
+      await enterApp(ref);
+    } catch (e) {
+      if (mounted) showErr(context, e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   /// First run: short Arabic explanation before the OS permission prompt (SPEC T05).
   Future<void> _explainAndAskPermissions() async {
     final perm = await Geolocator.checkPermission();
@@ -180,6 +196,20 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                       ),
                       const SizedBox(height: 24),
                       BusyButton(label: 'تسجيل الدخول', busy: _busy, onPressed: _login, icon: Icons.login),
+                      if (AppConfig.isDemoMode) ...[
+                        const SizedBox(height: 16),
+                        OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            side: const BorderSide(color: AppTheme.accent, width: 1.5),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                          icon: const Icon(Icons.play_circle_outline, color: AppTheme.accent, size: 24),
+                          label: const Text('تجربة النسخة التجريبية (Demo)',
+                              style: TextStyle(color: AppTheme.accent, fontSize: 14, fontWeight: FontWeight.bold)),
+                          onPressed: _busy ? null : _enterDemo,
+                        ),
+                      ],
                       if (_canBiometric) ...[
                         const SizedBox(height: 16),
                         Row(children: [

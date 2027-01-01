@@ -1,0 +1,65 @@
+name: Build & Release Demo APK (Delayed Rollout)
+
+on:
+  # 1. Manual promotion from main to Demo
+  workflow_dispatch:
+  # 2. Automatic delayed rollout (every Sunday at 00:00 UTC)
+  schedule:
+    - cron: '0 0 * * 0'
+  # 3. Or explicit demo tag
+  push:
+    tags:
+      - 'v*-demo'
+
+permissions:
+  contents: write
+
+jobs:
+  build-demo-apk:
+    name: Build Demo Android APK
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run static analysis
+        run: flutter analyze
+
+      - name: Build Demo APK (DEMO_MODE=true)
+        run: flutter build apk --target-platform android-arm64 --release --dart-define=DEMO_MODE=true --android-skip-build-dependency-validation
+
+      - name: Rename Demo APK
+        run: cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/clean-life-promoter-demo.apk
+
+      - name: Upload Demo APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: clean-life-promoter-demo-apk
+          path: app/build/app/outputs/flutter-apk/clean-life-promoter-demo.apk
+
+      - name: Publish Demo GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'demo-latest' }}
+          name: "Clean Life Promoter — النسخة التجريبية (Demo)"
+          body: |
+            ## النسخة التجريبية (Demo)
+            - مخصصة لتجربة الميزات والتعرف على التطبيق **بدون الحاجة لتسجيل الدخول**.
+            - الميزات تصل إلى التطبيق الأساسي أولاً، ثم تُحدّث هذه النسخة التجريبية تلقائياً أو يدوياً لاحقاً.
+            - لتحميل التطبيق الفعلي (يتطلب تسجيل الدخول)، يرجى تحميل **النسخة العادية (Release)** من صفحة الإصدارات.
+          files: app/build/app/outputs/flutter-apk/clean-life-promoter-demo.apk
+          prerelease: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
